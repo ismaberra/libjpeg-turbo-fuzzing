@@ -1,0 +1,3 @@
+[submodule "libjpeg-turbo"]
+	path = libjpeg-turbo
+	url = git@github.com:jadtl/libjpeg-turbo.git
