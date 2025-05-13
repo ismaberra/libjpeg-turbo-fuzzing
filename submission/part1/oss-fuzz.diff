@@ -1,0 +1,54 @@
+diff --git a/run.w_corpus.sh b/run.w_corpus.sh
+new file mode 100755
+index 000000000..e055c98dc
+--- /dev/null
++++ b/run.w_corpus.sh
+@@ -0,0 +1,25 @@
++#!/bin/bash
++set -e
++
++PROJECT=libjpeg-turbo
++TARGET=decompress_yuv_fuzzer
++CORPUS_DIR=build/out/libjpeg-turbo/corpus
++
++
++python3 infra/helper.py build_image $PROJECT
++python3 infra/helper.py build_fuzzers --sanitizer=coverage $PROJECT
++
++
++# Crée le corpus dans le bon dossier monté dans /out
++mkdir -p $CORPUS_DIR
++unzip build/out/libjpeg-turbo/decompress_yuv_fuzzer_seed_corpus.zip -d $CORPUS_DIR
++
++
++
++
++
++# 💡 ici on utilise le chemin RELATIF (local), PAS /out
++python3 infra/helper.py run_fuzzer $PROJECT $TARGET /out/corpus -- -max_total_time=60
++
++# Et pareil pour coverage
++python3 infra/helper.py coverage $PROJECT --corpus-dir=$CORPUS_DIR --fuzz-target=$TARGET
+diff --git a/run.w_o_corpus.sh b/run.w_o_corpus.sh
+new file mode 100755
+index 000000000..3358821d0
+--- /dev/null
++++ b/run.w_o_corpus.sh
+@@ -0,0 +1,17 @@
++#!/bin/bash
++set -e
++
++PROJECT=libjpeg-turbo
++TARGET=decompress_yuv_fuzzer
++CORPUS_DIR=build/out/libjpeg-turbo/empty_corpus
++
++
++python3 infra/helper.py build_image $PROJECT
++python3 infra/helper.py build_fuzzers --sanitizer=coverage $PROJECT
++
++mkdir -p $CORPUS_DIR
++
++
++python3 infra/helper.py run_fuzzer $PROJECT $TARGET /out/empty_corpus -- -max_total_time=60
++
++python3 infra/helper.py coverage $PROJECT --corpus-dir=$CORPUS_DIR --fuzz-target=$TARGET
