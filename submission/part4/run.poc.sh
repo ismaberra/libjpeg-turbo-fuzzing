@@ -1,13 +1,10 @@
 #!/bin/bash
-
-# Clone the branch from our fork that contains the PoC
-git clone -b 1.5.x https://github.com/no-tech-no/libjpeg-turbo-fuzzing-part4 libjpeg-turbo
-cd libjpeg-turbo || (echo "failed to clone repo" && exit)
+cd libjpeg-turbo-fuzzing-part4-1.5.x
 
 # Build the project with autoconf
-autoreconf -fi
-./configure
-make
+./build.sh
 
 # Run the Proof-of-Concept
+echo "Running the Proof-of-Concept..."
 ./poc test_jpeg.jpg
+
