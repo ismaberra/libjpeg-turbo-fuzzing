@@ -1,4 +1,10 @@
 #!/bin/bash
+
+# Clone our fork of OSS Fuzz
+git clone https://github.com/ismaberra/oss-fuzz.git oss-fuzz
+
+cd oss-fuzz || (echo "failed to clone oss-fuzz repo" && exit)
+
 set -e
 
 # Define project and target fuzzer
