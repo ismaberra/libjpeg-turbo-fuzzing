@@ -1,0 +1,270 @@
+diff -ruN libjpeg-turbo-base/fuzz/CMakeLists.txt libjpeg-turbo/fuzz/CMakeLists.txt
+--- libjpeg-turbo-base/fuzz/CMakeLists.txt	2025-05-15 15:05:33.757794149 +0200
++++ libjpeg-turbo/fuzz/CMakeLists.txt	2025-05-14 19:43:19.897120676 +0200
+@@ -62,3 +62,25 @@
+ add_fuzz_target(decompress_yuv decompress_yuv.cc)
+ 
+ add_fuzz_target(transform transform.cc)
++
++
++# NOTE : Why not using "add_fuzz_target(...)" ? Because it doesen't allow 
++# - to add .c extra like ../turbojpeg-mp.c
++# - to adjust flags or sources manually
++# So we make like cjpeg_fuzzer -> an explicit bloc. 
++add_executable(tj3SaveImage16_fuzzer${FUZZER_SUFFIX}
++  tj3SaveImage16_fuzzer.cc)  # pour inclure la fonction cible
++
++set_property(TARGET tj3SaveImage16_fuzzer${FUZZER_SUFFIX} PROPERTY COMPILE_FLAGS
++  ${COMPILE_FLAGS})
++
++target_link_libraries(tj3SaveImage16_fuzzer${FUZZER_SUFFIX}
++  ${FUZZ_LIBRARY}
++  turbojpeg-static)
++
++install(TARGETS tj3SaveImage16_fuzzer${FUZZER_SUFFIX}
++  RUNTIME DESTINATION ${FUZZ_BINDIR} COMPONENT bin)
++
++
++# TEMPORAIRE POUR TEST
++message(STATUS ">>> TJ3 Save fuzzer added")
+diff -ruN libjpeg-turbo-base/fuzz/tj3SaveImage16_fuzzer.cc libjpeg-turbo/fuzz/tj3SaveImage16_fuzzer.cc
+--- libjpeg-turbo-base/fuzz/tj3SaveImage16_fuzzer.cc	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/fuzz/tj3SaveImage16_fuzzer.cc	2025-05-15 14:38:45.965382545 +0200
+@@ -0,0 +1,46 @@
++#include <turbojpeg.h>
++#include <stdint.h>
++#include <stddef.h>
++#include <stdlib.h>
++#include <string.h>
++
++// Fuzz entry point for libFuzzer
++extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
++  // Need at least 5 bytes for width, height, and pixel format
++  if (size < 5) return 0;
++
++  // Read width and height (little-endian, 2 bytes each)
++  uint16_t width = data[0] | (data[1] << 8);
++  uint16_t height = data[2] | (data[3] << 8);
++
++  // Clamp width and height to small values to avoid excessive memory usage
++  width = width % 32 + 1;
++  height = height % 32 + 1;
++
++  // Read pixel format byte and map to a valid TJPF_* constant
++  uint8_t raw_format = data[4];
++  const int format_map[] = { TJPF_RGB, TJPF_GRAY, TJPF_BGR, TJPF_RGBX };
++  int pixelFormat = format_map[raw_format % (sizeof(format_map) / sizeof(int))];
++  int channels = tjPixelSize[pixelFormat];  // Number of channels per pixel
++
++  // Calculate pitch (number of bytes per row)
++  size_t pitch = width * channels * sizeof(short);
++  size_t required_size = 5 + pitch * height;
++
++  // If not enough input data to fill the image buffer, exit
++  if (size < required_size) return 0;
++
++  // Interpret the remaining data as a 16-bit pixel buffer
++  const unsigned short *buffer = (const unsigned short *)(data + 5);
++
++  // Initialize the TurboJPEG compression handle
++  tjhandle handle = tj3Init(TJINIT_COMPRESS);
++  if (!handle) return 0;
++
++  // Attempt to save the image to a dummy path
++  tj3SaveImage16(handle, "/dev/null", buffer, width, pitch, height, pixelFormat);
++
++  // Clean up
++  tj3Destroy(handle);
++  return 0;
++}
+diff -ruN libjpeg-turbo-base/.git/COMMIT_EDITMSG libjpeg-turbo/.git/COMMIT_EDITMSG
+--- libjpeg-turbo-base/.git/COMMIT_EDITMSG	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/COMMIT_EDITMSG	2025-05-15 15:03:00.420579373 +0200
+@@ -0,0 +1 @@
++version finale
+diff -ruN libjpeg-turbo-base/.git/config libjpeg-turbo/.git/config
+--- libjpeg-turbo-base/.git/config	2025-05-15 15:05:33.711794079 +0200
++++ libjpeg-turbo/.git/config	2025-05-14 19:38:51.410158065 +0200
+@@ -4,7 +4,7 @@
+ 	bare = false
+ 	logallrefupdates = true
+ [remote "origin"]
+-	url = https://github.com/libjpeg-turbo/libjpeg-turbo.git
++	url = git@github.com:ismaberra/libjpeg-turbo.git
+ 	fetch = +refs/heads/*:refs/remotes/origin/*
+ [branch "main"]
+ 	remote = origin
+Binary files libjpeg-turbo-base/.git/index and libjpeg-turbo/.git/index differ
+diff -ruN libjpeg-turbo-base/.git/logs/HEAD libjpeg-turbo/.git/logs/HEAD
+--- libjpeg-turbo-base/.git/logs/HEAD	2025-05-15 15:05:33.710794077 +0200
++++ libjpeg-turbo/.git/logs/HEAD	2025-05-15 15:03:00.422579376 +0200
+@@ -1 +1,9 @@
+-0000000000000000000000000000000000000000 66771223608320969bd93823eac50987e4445564 ismaberra <ismael.berrada@epfl.ch> 1747314333 +0200	clone: from https://github.com/libjpeg-turbo/libjpeg-turbo.git
++0000000000000000000000000000000000000000 2a0c86278249e7a3c3429caff24c06a50048d772 ismaberra <ismael.berrada@epfl.ch> 1747243855 +0200	clone: from https://github.com/ismaberra/libjpeg-turbo.git
++2a0c86278249e7a3c3429caff24c06a50048d772 2adbbb5b7b74480789e3b97861198a4dc948aa39 ismaberra <ismael.berrada@epfl.ch> 1747244111 +0200	commit: 1er change
++2adbbb5b7b74480789e3b97861198a4dc948aa39 fac4aa5f6841bc4139250a58d7c3a3b4c861991d ismaberra <ismael.berrada@epfl.ch> 1747244673 +0200	commit: okay
++fac4aa5f6841bc4139250a58d7c3a3b4c861991d bb7d7674405d05f5a76b03065fbb00231990513a ismaberra <ismael.berrada@epfl.ch> 1747245131 +0200	commit: a
++bb7d7674405d05f5a76b03065fbb00231990513a 597ecec7b914330f84ee66a44c407128953fff56 ismaberra <ismael.berrada@epfl.ch> 1747245225 +0200	commit: a
++597ecec7b914330f84ee66a44c407128953fff56 0eace8d141c0a60091a257278b703f9cc5ebb42c ismaberra <ismael.berrada@epfl.ch> 1747245593 +0200	commit: fonctionne et il faut juste arranger le .cc
++0eace8d141c0a60091a257278b703f9cc5ebb42c dc9568dfb050c1d1f5774cb89d0ee065e3101c4d ismaberra <ismael.berrada@epfl.ch> 1747246032 +0200	commit: fonctionne et il faut juste arranger le .cc
++dc9568dfb050c1d1f5774cb89d0ee065e3101c4d 3810d7c60ffaff198f443c1d257ee224d5d8d0a1 ismaberra <ismael.berrada@epfl.ch> 1747246402 +0200	commit: fonctionne et il faut juste arranger le .cc
++3810d7c60ffaff198f443c1d257ee224d5d8d0a1 a5ea2c032ac567d130e245ab122067a5b548816c ismaberra <ismael.berrada@epfl.ch> 1747314180 +0200	commit: version finale
+diff -ruN libjpeg-turbo-base/.git/logs/refs/heads/main libjpeg-turbo/.git/logs/refs/heads/main
+--- libjpeg-turbo-base/.git/logs/refs/heads/main	2025-05-15 15:05:33.710794077 +0200
++++ libjpeg-turbo/.git/logs/refs/heads/main	2025-05-15 15:03:00.422579376 +0200
+@@ -1 +1,9 @@
+-0000000000000000000000000000000000000000 66771223608320969bd93823eac50987e4445564 ismaberra <ismael.berrada@epfl.ch> 1747314333 +0200	clone: from https://github.com/libjpeg-turbo/libjpeg-turbo.git
++0000000000000000000000000000000000000000 2a0c86278249e7a3c3429caff24c06a50048d772 ismaberra <ismael.berrada@epfl.ch> 1747243855 +0200	clone: from https://github.com/ismaberra/libjpeg-turbo.git
++2a0c86278249e7a3c3429caff24c06a50048d772 2adbbb5b7b74480789e3b97861198a4dc948aa39 ismaberra <ismael.berrada@epfl.ch> 1747244111 +0200	commit: 1er change
++2adbbb5b7b74480789e3b97861198a4dc948aa39 fac4aa5f6841bc4139250a58d7c3a3b4c861991d ismaberra <ismael.berrada@epfl.ch> 1747244673 +0200	commit: okay
++fac4aa5f6841bc4139250a58d7c3a3b4c861991d bb7d7674405d05f5a76b03065fbb00231990513a ismaberra <ismael.berrada@epfl.ch> 1747245131 +0200	commit: a
++bb7d7674405d05f5a76b03065fbb00231990513a 597ecec7b914330f84ee66a44c407128953fff56 ismaberra <ismael.berrada@epfl.ch> 1747245225 +0200	commit: a
++597ecec7b914330f84ee66a44c407128953fff56 0eace8d141c0a60091a257278b703f9cc5ebb42c ismaberra <ismael.berrada@epfl.ch> 1747245593 +0200	commit: fonctionne et il faut juste arranger le .cc
++0eace8d141c0a60091a257278b703f9cc5ebb42c dc9568dfb050c1d1f5774cb89d0ee065e3101c4d ismaberra <ismael.berrada@epfl.ch> 1747246032 +0200	commit: fonctionne et il faut juste arranger le .cc
++dc9568dfb050c1d1f5774cb89d0ee065e3101c4d 3810d7c60ffaff198f443c1d257ee224d5d8d0a1 ismaberra <ismael.berrada@epfl.ch> 1747246402 +0200	commit: fonctionne et il faut juste arranger le .cc
++3810d7c60ffaff198f443c1d257ee224d5d8d0a1 a5ea2c032ac567d130e245ab122067a5b548816c ismaberra <ismael.berrada@epfl.ch> 1747314180 +0200	commit: version finale
+diff -ruN libjpeg-turbo-base/.git/logs/refs/remotes/origin/HEAD libjpeg-turbo/.git/logs/refs/remotes/origin/HEAD
+--- libjpeg-turbo-base/.git/logs/refs/remotes/origin/HEAD	2025-05-15 15:05:33.709794076 +0200
++++ libjpeg-turbo/.git/logs/refs/remotes/origin/HEAD	2025-05-14 19:30:55.228238773 +0200
+@@ -1 +1 @@
+-0000000000000000000000000000000000000000 66771223608320969bd93823eac50987e4445564 ismaberra <ismael.berrada@epfl.ch> 1747314333 +0200	clone: from https://github.com/libjpeg-turbo/libjpeg-turbo.git
++0000000000000000000000000000000000000000 2a0c86278249e7a3c3429caff24c06a50048d772 ismaberra <ismael.berrada@epfl.ch> 1747243855 +0200	clone: from https://github.com/ismaberra/libjpeg-turbo.git
+diff -ruN libjpeg-turbo-base/.git/logs/refs/remotes/origin/main libjpeg-turbo/.git/logs/refs/remotes/origin/main
+--- libjpeg-turbo-base/.git/logs/refs/remotes/origin/main	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/logs/refs/remotes/origin/main	2025-05-15 15:03:06.623587274 +0200
+@@ -0,0 +1,8 @@
++2a0c86278249e7a3c3429caff24c06a50048d772 2adbbb5b7b74480789e3b97861198a4dc948aa39 ismaberra <ismael.berrada@epfl.ch> 1747244337 +0200	update by push
++2adbbb5b7b74480789e3b97861198a4dc948aa39 fac4aa5f6841bc4139250a58d7c3a3b4c861991d ismaberra <ismael.berrada@epfl.ch> 1747244731 +0200	update by push
++fac4aa5f6841bc4139250a58d7c3a3b4c861991d bb7d7674405d05f5a76b03065fbb00231990513a ismaberra <ismael.berrada@epfl.ch> 1747245137 +0200	update by push
++bb7d7674405d05f5a76b03065fbb00231990513a 597ecec7b914330f84ee66a44c407128953fff56 ismaberra <ismael.berrada@epfl.ch> 1747245228 +0200	update by push
++597ecec7b914330f84ee66a44c407128953fff56 0eace8d141c0a60091a257278b703f9cc5ebb42c ismaberra <ismael.berrada@epfl.ch> 1747245602 +0200	update by push
++0eace8d141c0a60091a257278b703f9cc5ebb42c dc9568dfb050c1d1f5774cb89d0ee065e3101c4d ismaberra <ismael.berrada@epfl.ch> 1747246036 +0200	update by push
++dc9568dfb050c1d1f5774cb89d0ee065e3101c4d 3810d7c60ffaff198f443c1d257ee224d5d8d0a1 ismaberra <ismael.berrada@epfl.ch> 1747246406 +0200	update by push
++3810d7c60ffaff198f443c1d257ee224d5d8d0a1 a5ea2c032ac567d130e245ab122067a5b548816c ismaberra <ismael.berrada@epfl.ch> 1747314186 +0200	update by push
+diff -ruN libjpeg-turbo-base/.git/objects/0e/ace8d141c0a60091a257278b703f9cc5ebb42c libjpeg-turbo/.git/objects/0e/ace8d141c0a60091a257278b703f9cc5ebb42c
+--- libjpeg-turbo-base/.git/objects/0e/ace8d141c0a60091a257278b703f9cc5ebb42c	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/objects/0e/ace8d141c0a60091a257278b703f9cc5ebb42c	2025-05-14 19:59:53.706299775 +0200
+@@ -0,0 +1,2 @@
++xÎAnÄ Ğ®9…÷•"‚TU½ŠãØT	1Ìı›Îºûñ¿œÇ±ßFW…u•ÖdSL%-Ê(œÊ¼FÌqöVÅİ¹kjQQ)Kõ#ÚLª93‘æš¢™¥ìø9ng‡íqğ¢½3|üEİ§W[ùKï¶Orû_¨J©FxÇ€èäeú¿µ³³ÉØÎÖtÀ¶ƒ]øy>†_’ö}=ï
++“ˆû™·Sß
+\ No newline at end of file
+Binary files libjpeg-turbo-base/.git/objects/1a/7fc598b47bb18bf87a8733e3ad5ffcb891a6f8 and libjpeg-turbo/.git/objects/1a/7fc598b47bb18bf87a8733e3ad5ffcb891a6f8 differ
+diff -ruN libjpeg-turbo-base/.git/objects/1d/37baffd58c14bbf7f67e9a764039ac8ad31921 libjpeg-turbo/.git/objects/1d/37baffd58c14bbf7f67e9a764039ac8ad31921
+--- libjpeg-turbo-base/.git/objects/1d/37baffd58c14bbf7f67e9a764039ac8ad31921	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/objects/1d/37baffd58c14bbf7f67e9a764039ac8ad31921	2025-05-14 19:52:08.912054486 +0200
+@@ -0,0 +1,4 @@
++xeTáNÛ0Şï>Å­ZRº•ÂŠ€IÀ *‚QµÕ´	U•›\#×Él§0Ôçè‹í»4ƒ_¹œÏß}w÷§"›B{wÿàİ.#QÄG¦PÓì.ÇÙçôkmãÖ&æÒ¼ñÅ˜¼ñ	>}íS\–x5|0¨$ÔÏê@ppuõãú¢x|D5Bmn$öd^˜ Ê¤6PPÄÁÄ@#f†5AóG¤?û	á©ÀìA'…Ä\ÂÎ!@«§¨3.!şÈ
++˜“¥¡YdĞhÈ³BÁ=MÚ„ù,5MH25g¦F t÷Š+b>G©9‘ GÃÍ'”1g2¤8K®½O|J$8Kòvg!(Íöà <¬»|ëèİMôŞKôšÃœS§@00Œ¬–ç"f‘b:Õ-&Di˜­–LÔ–×šûnA§½ÛĞ¶,^’{£r¸NJ…£„£lr„œ? ¸pİqEÛ‰(v?q-[—òel3¸¹ÙÁºÓÉœå·cŠy‚Ñeÿb2è6Õœüòæiwà-:ş	ÏÈBTRB°’}Ë) K‚Íy­R$ä$˜0,™YÀ(eR¢Ğ„fîú¶°!©ç¶’‡B]'Î˜ˆ
++qA,L”Ú¦,VKÅ1C‚°'Ó"IPQ¼¦‹<öhlÒ5Öttš)S
++Â_Qø» ±Å“RÆÇ¤ÑmŸ°á§U6c£óÿ.T4oiû¥!ÁÎ$ÆP&ƒ†cI%û¥òî°)¥ë_³Z-İĞ	ÉØE…‘}.ûç]Š0wÔ¾˜$á?¶‰{=ÉM0ºì}ï&g7×ıÁùpXhwó½‹|E“ì$ÏQ@NBÄs&Jğ½![`oÎfØŞÜÅ&Ô[1.Z²¢Şôın®W·l÷fƒ+St»oô¦¨ì‡+y½¼µçÚ?bŸ`
+\ No newline at end of file
+Binary files libjpeg-turbo-base/.git/objects/1f/e818844eb288d7a2fa487554d3ba3982ca4272 and libjpeg-turbo/.git/objects/1f/e818844eb288d7a2fa487554d3ba3982ca4272 differ
+Binary files libjpeg-turbo-base/.git/objects/2a/dbbb5b7b74480789e3b97861198a4dc948aa39 and libjpeg-turbo/.git/objects/2a/dbbb5b7b74480789e3b97861198a4dc948aa39 differ
+Binary files libjpeg-turbo-base/.git/objects/31/324553873a7c84999494ecf7f47d7e5ce597a1 and libjpeg-turbo/.git/objects/31/324553873a7c84999494ecf7f47d7e5ce597a1 differ
+Binary files libjpeg-turbo-base/.git/objects/38/10d7c60ffaff198f443c1d257ee224d5d8d0a1 and libjpeg-turbo/.git/objects/38/10d7c60ffaff198f443c1d257ee224d5d8d0a1 differ
+diff -ruN libjpeg-turbo-base/.git/objects/3b/922f323d4c7393d18860499215c967a83389c4 libjpeg-turbo/.git/objects/3b/922f323d4c7393d18860499215c967a83389c4
+--- libjpeg-turbo-base/.git/objects/3b/922f323d4c7393d18860499215c967a83389c4	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/objects/3b/922f323d4c7393d18860499215c967a83389c4	2025-05-14 19:33:53.223205623 +0200
+@@ -0,0 +1,3 @@
++xeTÿNÛ0Şß}Š['´¤t+…1Q&ñ³*‚QµÕ´	U•›\#×Él§0Ôçè‹í'4ƒ¿r9Ÿ¿ûîî;ÏD2ƒönçë»\"º&S³ä.Åùçø[mãÖ&äÒ¼ñ…½ñ	>{íS\æx5|0¨$ÔOë@ppuõãú"{|D5Fmn$öeš/H¤6QÄÁÔ@#d†5AóG¤?ûñá©À#ğìt¡ãƒBb.aç Õ‚Ô	—~d,ÈÒĞ$0h4¤I¦à‡&nBŒ|›&D‰Z0S#Pº{Å‚@!_ ÔœÈ€—¢áæÊ3éSœ%×Ş'>9%y»3¿àåf{İ.ø‡Õ`—¯ŒŞİDï½D—œ:‚a\o½Z:1Ó±n1!’@Ã|½bÒ ¶¼J:î»ö.lCÛ²xI^•Ã2)".Œ²ÉRş€âÂuÇm'¢ØıÔµ¬,åËÄfps³ƒu§ÓKo'óãËÁÅtØ;i:«7<şU˜'½aaÑñOx¶@¢’š*€•ì[NIämÎ}hå"!'Áø~ÎÌ1“…&4s7°…H=·•<ê:qÊD	3ba‚Ø6e¹^)ñ€„=™eQ„ŠâaºÈ£bMºFIGÇ‰2¹ Š+
++g$¶pšËøˆ4º]$lÓÊ›±Ñù*š·´]óóĞpä¨Òb—
++·Ÿk“²tˆFQªZ¯Ü¬	ÀØı„±}.ç=Š0wÔµ”P|lïöú’o|ÙÿŞOOo®ÃóÑ(¯Ë®ä{ùŠíÕqš¢€”Ş‚€§Läà{#¶Äş‚Í±½ï¹‹M¨·B\¶d&D½Y´¹YnlŞåÍâV†ç*"vgô”¨äO—ózyjÏµ8›ã
+\ No newline at end of file
+Binary files libjpeg-turbo-base/.git/objects/41/4fa9808d4ba9e6d30b6e78b99169f11c05c3bd and libjpeg-turbo/.git/objects/41/4fa9808d4ba9e6d30b6e78b99169f11c05c3bd differ
+Binary files libjpeg-turbo-base/.git/objects/49/0c36fbf92b1dc11f0cc0d2e25a6fba84a67e72 and libjpeg-turbo/.git/objects/49/0c36fbf92b1dc11f0cc0d2e25a6fba84a67e72 differ
+Binary files libjpeg-turbo-base/.git/objects/59/7ecec7b914330f84ee66a44c407128953fff56 and libjpeg-turbo/.git/objects/59/7ecec7b914330f84ee66a44c407128953fff56 differ
+Binary files libjpeg-turbo-base/.git/objects/87/dce0b201a179dbb9df076a0318c5677cedbb51 and libjpeg-turbo/.git/objects/87/dce0b201a179dbb9df076a0318c5677cedbb51 differ
+Binary files libjpeg-turbo-base/.git/objects/8e/509d8f32ca64706a51aebce5fd00beb2f31d61 and libjpeg-turbo/.git/objects/8e/509d8f32ca64706a51aebce5fd00beb2f31d61 differ
+Binary files libjpeg-turbo-base/.git/objects/96/7fb75a720d8bdf60c0662288b543cf5d77b3cf and libjpeg-turbo/.git/objects/96/7fb75a720d8bdf60c0662288b543cf5d77b3cf differ
+Binary files libjpeg-turbo-base/.git/objects/98/769ed6a09e358f2c8cd4a968ccf12e3d33ac69 and libjpeg-turbo/.git/objects/98/769ed6a09e358f2c8cd4a968ccf12e3d33ac69 differ
+Binary files libjpeg-turbo-base/.git/objects/a5/ea2c032ac567d130e245ab122067a5b548816c and libjpeg-turbo/.git/objects/a5/ea2c032ac567d130e245ab122067a5b548816c differ
+Binary files libjpeg-turbo-base/.git/objects/a8/dcd854d833db54d62751c28abaf183af40283f and libjpeg-turbo/.git/objects/a8/dcd854d833db54d62751c28abaf183af40283f differ
+Binary files libjpeg-turbo-base/.git/objects/bb/7d7674405d05f5a76b03065fbb00231990513a and libjpeg-turbo/.git/objects/bb/7d7674405d05f5a76b03065fbb00231990513a differ
+Binary files libjpeg-turbo-base/.git/objects/c3/30c017b311b3a83483feb58bb7696dfc6e7c8d and libjpeg-turbo/.git/objects/c3/30c017b311b3a83483feb58bb7696dfc6e7c8d differ
+Binary files libjpeg-turbo-base/.git/objects/cd/b0124a7fc5b85d105185ecb99629361675f087 and libjpeg-turbo/.git/objects/cd/b0124a7fc5b85d105185ecb99629361675f087 differ
+Binary files libjpeg-turbo-base/.git/objects/d2/8aac1d365985a3a7bd1d76a8610470c59517d2 and libjpeg-turbo/.git/objects/d2/8aac1d365985a3a7bd1d76a8610470c59517d2 differ
+diff -ruN libjpeg-turbo-base/.git/objects/dc/9568dfb050c1d1f5774cb89d0ee065e3101c4d libjpeg-turbo/.git/objects/dc/9568dfb050c1d1f5774cb89d0ee065e3101c4d
+--- libjpeg-turbo-base/.git/objects/dc/9568dfb050c1d1f5774cb89d0ee065e3101c4d	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/objects/dc/9568dfb050c1d1f5774cb89d0ee065e3101c4d	2025-05-14 20:07:12.845785420 +0200
+@@ -0,0 +1,3 @@
++xQ
++ƒ0DûSìA6Q³
++¥ô*›Í¦Z4JšŞ¿Ö#ôofàO¶u+8—ZTa (ŠÁ¡eKcaŒ	É3¶vŞ‰coÍÎEsT¢í¬ {ÄÑ²ëÉÑÛ4ŠôBçÄğ§N[ù½rĞRn¿¨Ks¶ÈİÓÒÈtK¹ÎcëàŠÑÈéXõ?Ú¤-K·œ´Â¼@:\àõyW>Lòóx^óøğT]
+\ No newline at end of file
+Binary files libjpeg-turbo-base/.git/objects/dd/897c45a183dfddfb7fd998f2cbb74d76a9c823 and libjpeg-turbo/.git/objects/dd/897c45a183dfddfb7fd998f2cbb74d76a9c823 differ
+Binary files libjpeg-turbo-base/.git/objects/dd/c92d5fa353575bea0ca6e0b46141e306381f9c and libjpeg-turbo/.git/objects/dd/c92d5fa353575bea0ca6e0b46141e306381f9c differ
+Binary files libjpeg-turbo-base/.git/objects/e8/bf9869dc226cb8a4a7f7b8f7bcb79443f62133 and libjpeg-turbo/.git/objects/e8/bf9869dc226cb8a4a7f7b8f7bcb79443f62133 differ
+Binary files libjpeg-turbo-base/.git/objects/ea/e2fce723643bb75c5a7248fe1dc812956260e6 and libjpeg-turbo/.git/objects/ea/e2fce723643bb75c5a7248fe1dc812956260e6 differ
+Binary files libjpeg-turbo-base/.git/objects/ec/81adcae71c58a3e6ba36c5721ff728e95c53c0 and libjpeg-turbo/.git/objects/ec/81adcae71c58a3e6ba36c5721ff728e95c53c0 differ
+Binary files libjpeg-turbo-base/.git/objects/f6/691e8e39a6351f20c4a5d285b5588c8833c34f and libjpeg-turbo/.git/objects/f6/691e8e39a6351f20c4a5d285b5588c8833c34f differ
+diff -ruN libjpeg-turbo-base/.git/objects/f7/af93fd21c9c2491dabea7c25c3ff3bb025f26c libjpeg-turbo/.git/objects/f7/af93fd21c9c2491dabea7c25c3ff3bb025f26c
+--- libjpeg-turbo-base/.git/objects/f7/af93fd21c9c2491dabea7c25c3ff3bb025f26c	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/objects/f7/af93fd21c9c2491dabea7c25c3ff3bb025f26c	2025-05-14 20:07:06.841730419 +0200
+@@ -0,0 +1,5 @@
++xeTáNÛ0Şï>Å­ZRº•Â
++H”IÀ *‚QµÕ´	U•›\#×Él§0Ôçè‹í'4ƒ_¹œÏß}w÷g"™A{÷ààİ.‘…]“©Yr—âüsüµ¶qkriŞøBŒŞøŸ½ö).s¼>Têgu 8¸ºúq}‘=>¢£67û2ÍŒ$RÈ(âpj 2Ãš ù#ÒŸıøğTàxöºĞñA!1—°sĞjÁ)ê„K?²diè@4Ò$SpÏC7!F>M¢D-˜©(İ½â
++A †/PjNdÀKÑpó	eÈ™ô)Î’kïŸ	Á’¼İ™À_ğr³=nı£j°ËWFïn¢÷^¢KNÁÀ0.‚·^-‹˜ŠéX·˜I a¾^1iP[^%÷İ‚N{¶¡mY¼$/ŒÊa™”
++GFÙä)@qáºãŠ¶Qì~êZV–òeb3¸¹ÙÁºÓé‚¥·Šy‚ñåàb:ì6Õü*ÌÓŞ°°èø'<[ QIMÀJö-§€$ò6ç>´r‘“`|?gfƒ˜I‰Bš¹ØÂF¤ÛJ
++u8c"È„±0Al›²\¯xÀ	ÂÌ²(BEñ…0]äq1Æ&]£¤£ãD™\Å…¿3[8Íe|Lİ.6ŠiåÍØèü¿Í[ÚÅÒ`çCÈ“AÃ±¤’Ë¥zuîçj¥¼"V¯Ö+7}‚4vcal…ËÁy"Ìõ1$mÛÍ½¾äÆ_ö¿÷ÇÓ³›ëÁğ|4Ê+µKúŞE¾âK›v’¦( ¥×!à)9øŞˆ-±¿`slï{îbê­—-™	Qoo–;œ÷}³Ê•qºŠˆİ7z\Tò§€Ëy½<µçÚ?Ü@¢İ
+\ No newline at end of file
+Binary files libjpeg-turbo-base/.git/objects/fa/c4aa5f6841bc4139250a58d7c3a3b4c861991d and libjpeg-turbo/.git/objects/fa/c4aa5f6841bc4139250a58d7c3a3b4c861991d differ
+Binary files libjpeg-turbo-base/.git/objects/pack/pack-be96890634b0ae7796733dbe7642913902b44799.idx and libjpeg-turbo/.git/objects/pack/pack-be96890634b0ae7796733dbe7642913902b44799.idx differ
+Binary files libjpeg-turbo-base/.git/objects/pack/pack-be96890634b0ae7796733dbe7642913902b44799.pack and libjpeg-turbo/.git/objects/pack/pack-be96890634b0ae7796733dbe7642913902b44799.pack differ
+Binary files libjpeg-turbo-base/.git/objects/pack/pack-be96890634b0ae7796733dbe7642913902b44799.rev and libjpeg-turbo/.git/objects/pack/pack-be96890634b0ae7796733dbe7642913902b44799.rev differ
+Binary files libjpeg-turbo-base/.git/objects/pack/pack-f78f3aa84aabfad4ff153b042d75d90e3ec7fd25.idx and libjpeg-turbo/.git/objects/pack/pack-f78f3aa84aabfad4ff153b042d75d90e3ec7fd25.idx differ
+Binary files libjpeg-turbo-base/.git/objects/pack/pack-f78f3aa84aabfad4ff153b042d75d90e3ec7fd25.pack and libjpeg-turbo/.git/objects/pack/pack-f78f3aa84aabfad4ff153b042d75d90e3ec7fd25.pack differ
+Binary files libjpeg-turbo-base/.git/objects/pack/pack-f78f3aa84aabfad4ff153b042d75d90e3ec7fd25.rev and libjpeg-turbo/.git/objects/pack/pack-f78f3aa84aabfad4ff153b042d75d90e3ec7fd25.rev differ
+diff -ruN libjpeg-turbo-base/.git/packed-refs libjpeg-turbo/.git/packed-refs
+--- libjpeg-turbo-base/.git/packed-refs	2025-05-15 15:05:33.708794074 +0200
++++ libjpeg-turbo/.git/packed-refs	2025-05-14 19:30:55.228238773 +0200
+@@ -5,14 +5,14 @@
+ a4fae580a46c9f21d715b9fc9a60353986f617b9 refs/remotes/origin/1.3.x
+ d4be4f3171a9e7775073914d86686a75a758f18f refs/remotes/origin/1.4.x
+ 28a135f6e3c2c4f8e3bb9413e66361fdcb290442 refs/remotes/origin/1.5.x
+-fb7c8e066098cd026c90fc06dc11c6c21800e5c1 refs/remotes/origin/2.0.x
+-de61fa3a6ddacc5ca650778f4d5f08c98ef9f716 refs/remotes/origin/2.1.x
+-0925d2de79b6bf09ed3ff0a5bf6b93573d449698 refs/remotes/origin/3.0.x
++394bcffd03fd681a6b15660094d03f8246b66905 refs/remotes/origin/2.0.x
++a4532f1d6caec31b38b757540d039e8765fb9060 refs/remotes/origin/2.1.x
++4369a6e3c7bcd101827f7a0921e974f92c4c4494 refs/remotes/origin/3.0.x
+ dc89ee09f12c5541f391fc89db8458db6cae0950 refs/remotes/origin/avx2_failed_experiments
+ 1b351105f72250561a8e9e257d99512f6af5a143 refs/remotes/origin/directory_structure_experiment
+ 9fc018fd1aa9598f21c9bc4d8d53c0cef007bdcf refs/remotes/origin/ijg
+ af618ffe093de6563fc61355d4d28f2038ec6e9e refs/remotes/origin/ijg.lossless
+-66771223608320969bd93823eac50987e4445564 refs/remotes/origin/main
++2a0c86278249e7a3c3429caff24c06a50048d772 refs/remotes/origin/main
+ c1f59ad75481148201a24a94a707b23ba78238dd refs/tags/0.0.90
+ ^0248dd9aeb9cd875f38f517eb0ece3cba97cfb22
+ 14bdb1a5216e7e17aa2b5115acbebebdb94b64b1 refs/tags/0.0.91
+diff -ruN libjpeg-turbo-base/.git/refs/heads/main libjpeg-turbo/.git/refs/heads/main
+--- libjpeg-turbo-base/.git/refs/heads/main	2025-05-15 15:05:33.710794077 +0200
++++ libjpeg-turbo/.git/refs/heads/main	2025-05-15 15:03:00.422579376 +0200
+@@ -1 +1 @@
+-66771223608320969bd93823eac50987e4445564
++a5ea2c032ac567d130e245ab122067a5b548816c
+diff -ruN libjpeg-turbo-base/.git/refs/remotes/origin/main libjpeg-turbo/.git/refs/remotes/origin/main
+--- libjpeg-turbo-base/.git/refs/remotes/origin/main	1970-01-01 01:00:00.000000000 +0100
++++ libjpeg-turbo/.git/refs/remotes/origin/main	2025-05-15 15:03:06.623587274 +0200
+@@ -0,0 +1 @@
++a5ea2c032ac567d130e245ab122067a5b548816c
+diff -ruN libjpeg-turbo-base/src/cjpeg.c libjpeg-turbo/src/cjpeg.c
+--- libjpeg-turbo-base/src/cjpeg.c	2025-05-15 15:05:33.850794290 +0200
++++ libjpeg-turbo/src/cjpeg.c	2025-05-14 19:30:55.264238765 +0200
+@@ -7,8 +7,7 @@
+  * Lossless JPEG Modifications:
+  * Copyright (C) 1999, Ken Murchison.
+  * libjpeg-turbo Modifications:
+- * Copyright (C) 2010, 2013-2014, 2017, 2019-2022, 2024-2025,
+- *           D. R. Commander.
++ * Copyright (C) 2010, 2013-2014, 2017, 2019-2022, 2024, D. R. Commander.
+  * For conditions of distribution and use, see the accompanying README.ijg
+  * file.
+  *
+@@ -186,7 +185,6 @@
+     fclose(input_file); \
+   if (memdst) \
+     free(outbuffer); \
+-  free(icc_profile); \
+   return EXIT_FAILURE; \
+ }
+ 

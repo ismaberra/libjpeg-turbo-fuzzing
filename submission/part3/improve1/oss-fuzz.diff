@@ -1,0 +1,41 @@
+diff --git a/projects/libjpeg-turbo/Dockerfile b/projects/libjpeg-turbo/Dockerfile
+index 7ddd36554..5684ea9f7 100644
+--- a/projects/libjpeg-turbo/Dockerfile
++++ b/projects/libjpeg-turbo/Dockerfile
+@@ -19,7 +19,7 @@ FROM gcr.io/oss-fuzz-base/base-builder
+ RUN apt-get update && apt-get install -y make yasm cmake
+ RUN git clone --depth 1 https://github.com/libjpeg-turbo/fuzz && \
+     cat fuzz/branches.txt | while read branch; do \
+-      git clone --depth 1 https://github.com/libjpeg-turbo/libjpeg-turbo -b $branch libjpeg-turbo.$branch; \
++      git clone --depth 1 https://github.com/ismaberra/libjpeg-turbo.git -b $branch libjpeg-turbo.$branch; \
+     done
+ 
+ RUN git clone --depth 1 https://github.com/libjpeg-turbo/seed-corpora
+diff --git a/run.w_tj3_corpus.sh b/run.w_tj3_corpus.sh
+new file mode 100755
+index 000000000..73b05d40a
+--- /dev/null
++++ b/run.w_tj3_corpus.sh
+@@ -0,0 +1,22 @@
++#!/bin/bash
++set -e
++
++PROJECT=libjpeg-turbo
++TARGET=tj3SaveImage16_fuzzer
++CORPUS_DIR=build/out/libjpeg-turbo/tj3save_corpus
++
++# Build with coverage instrumentation
++python3 infra/helper.py build_image $PROJECT
++python3 infra/helper.py build_fuzzers --sanitizer=coverage $PROJECT
++
++# Prepare corpus
++mkdir -p $CORPUS_DIR
++unzip build/out/libjpeg-turbo/tj3SaveImage16_fuzzer_seed_corpus.zip -d $CORPUS_DIR
++
++# Fuzzing (ex: 1h = 3600s pour test rapide, 14400s = 4h)
++python3 infra/helper.py run_fuzzer $PROJECT $TARGET /out/tj3save_corpus -- -max_total_time=14400
++
++# Coverage report
++python3 infra/helper.py coverage $PROJECT \
++  --corpus-dir=$CORPUS_DIR \
++  --fuzz-target=$TARGET
