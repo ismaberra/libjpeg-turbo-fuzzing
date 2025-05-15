@@ -4,7 +4,7 @@
 git clone -b 1.5.x https://github.com/jadtl/libjpeg-turbo.git libjpeg-turbo
 cd libjpeg-turbo || (echo "failed to clone repo" && exit)
 
-# Build the project
+# Build the project with autoconf
 autoreconf -fi
 ./configure
 make
