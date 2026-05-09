@@ -2,7 +2,7 @@
 
 ## My Contribution
 
-This project was completed as a **security research project** at EPFL, focused on applying coverage-guided fuzzing to discover vulnerabilities in [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo), a widely-used JPEG image processing library.
+This project was focused on applying coverage-guided fuzzing to discover vulnerabilities in [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo), a widely-used JPEG image processing library.
 
 I was involved in all major components of the project:
 
